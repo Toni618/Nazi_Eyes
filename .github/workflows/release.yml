@@ -1,0 +1,36 @@
+name: Release APK
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Build signed APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          EYE_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          EYE_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          EYE_SIGNING_KEY_ALIAS: eye-mesh-release
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          EYE_SIGNING_FILE="$RUNNER_TEMP/release.p12" gradle --no-daemon assembleRelease
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "EYE-MESH-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "EYE-MESH-$GITHUB_REF_NAME.apk" --title "EYE//MESH $GITHUB_REF_NAME" --generate-notes
